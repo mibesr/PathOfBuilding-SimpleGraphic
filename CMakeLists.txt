@@ -194,8 +194,8 @@ add_library(imgui STATIC
     dep/imgui/misc/cpp/imgui_stdlib.h
 )
 
-if (CMAKE_SYSTEM_NAME MATCHES "Linux")
-    # On Linux: use system GLES3 via EGL (same context as engine/glad), not ANGLE.
+if (CMAKE_SYSTEM_NAME MATCHES "Linux|Darwin")
+    # On Linux/macOS: use system GLES3 via EGL (same context as engine/glad), not ANGLE.
     # IMGUI_IMPL_OPENGL_ES3 uses <GLES3/gl3.h> declarations resolved through glad at link time.
     target_compile_definitions(imgui PUBLIC "IMGUI_IMPL_OPENGL_ES3")
 else()
@@ -208,8 +208,8 @@ target_include_directories(imgui PUBLIC
     dep/imgui/misc/cpp
 )
 
-if (CMAKE_SYSTEM_NAME MATCHES "Linux")
-    target_link_libraries(imgui PUBLIC glfw GLESv2)
+if (CMAKE_SYSTEM_NAME MATCHES "Linux|Darwin")
+    target_link_libraries(imgui PUBLIC glfw unofficial::angle::libGLESv2)
 else()
     target_link_libraries(imgui PUBLIC unofficial::angle::libGLESv2 glfw)
 endif()

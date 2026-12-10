@@ -622,8 +622,8 @@ int sys_video_c::Apply(sys_vidSet_s* set)
 		glfwSetWindowContentScaleCallback(wnd, [](GLFWwindow* wnd, float xScale, float yScale) {
 			auto sys = (sys_main_c*)glfwGetWindowUserPointer(wnd);
 			auto video = (sys_video_c*)sys->video;
-			if (!video->ignoreDpiScale) {
-				video->vid.dpiScale = xScale;
+			if (!video->ignoreDpiScale && video->vid.size[0] > 0) {
+				video->vid.dpiScale = (float)video->vid.fbSize[0] / (float)video->vid.size[0];
 			}
 			});
 
@@ -639,6 +639,7 @@ int sys_video_c::Apply(sys_vidSet_s* set)
 		if (!!(cur.flags & VID_MAXIMIZE)) {
 			glfwMaximizeWindow(wnd);
 		}
+		glfwPollEvents();
 		glfwShowWindow(wnd);
 
 		// Clear early to avoid flash
@@ -649,8 +650,8 @@ int sys_video_c::Apply(sys_vidSet_s* set)
 
 	glfwGetFramebufferSize(wnd, &vid.fbSize[0], &vid.fbSize[1]);
 	glfwGetWindowSize(wnd, &vid.size[0], &vid.size[1]);
-	if (!ignoreDpiScale) {
-		glfwGetWindowContentScale(wnd, &sys->video->vid.dpiScale, nullptr);
+	if (!ignoreDpiScale && vid.size[0] > 0) {
+		vid.dpiScale = (float)vid.fbSize[0] / (float)vid.size[0];
 	}
 
 	initialised = true;
@@ -675,6 +676,7 @@ void sys_video_c::FramebufferSizeChanged(int width, int height)
 	if (!glfwGetWindowAttrib(wnd, GLFW_ICONIFIED)) {
 		vid.fbSize[0] = width;
 		vid.fbSize[1] = height;
+		if (!ignoreDpiScale && vid.size[0] > 0) vid.dpiScale = (float)vid.fbSize[0] / (float)vid.size[0];
 	}
 }
 
@@ -744,8 +746,10 @@ void sys_video_c::GetRelativeCursor(int& x, int& y)
 	// framebuffer pixels (vid.fbSize) — and the GetCursorPos Lua API
 	// later divides by dpiScale on the assumption that the value is
 	// already in pixels. Bring macOS in line by scaling here.
-	xpos *= vid.dpiScale;
-	ypos *= vid.dpiScale;
+	if (vid.size[0] > 0 && vid.size[1] > 0) {
+		xpos *= (double)vid.fbSize[0] / (double)vid.size[0];
+		ypos *= (double)vid.fbSize[1] / (double)vid.size[1];
+	}
 #endif
 	x = (int)floor(xpos);
 	y = (int)floor(ypos);

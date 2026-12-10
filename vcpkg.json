@@ -4,7 +4,23 @@
   "dependencies": [
     {
       "name": "angle",
-      "features": ["metal"]
+      "features": ["metal"],
+      "platform": "osx & arm64"
+    },
+    {
+      "name": "angle",
+      "features": [],
+      "platform": "osx & x64"
+    },
+    {
+      "name": "angle",
+      "features": [],
+      "platform": "windows"
+    },
+    {
+      "name": "angle",
+      "features": [],
+      "platform": "linux"
     },
     "cmakerc",
     "curl",
