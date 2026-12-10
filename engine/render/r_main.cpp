@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fmt/chrono.h>
 #include <future>
@@ -19,6 +20,7 @@
 #include <numeric>
 #include <random>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 #include <cmrc/cmrc.hpp>
@@ -908,8 +910,26 @@ void r_renderer_c::Init(r_featureFlag_e features)
 	imguiCtx = ImGui::CreateContext();
 	ImGui::SetCurrentContext(imguiCtx);
 
+	// Redirect imgui.ini away from cwd/basePath. Upstream ImGui defaults
+	// to a bare "imgui.ini" that's resolved against cwd at save-time,
+	// which on macOS bundle builds lands inside the signed .app and
+	// invalidates the sealed resource manifest. The launcher sets
+	// POB_MAC_USER_DIR to a writable App Support path; fall back to
+	// sys->basePath (legacy) when the env var is not set.
+	// The std::string must outlive the ImGui context — file-static
+	// gives it program lifetime with zero header changes.
+	static std::string s_imguiIniPath;
+	{
+		std::filesystem::path iniBase = sys->basePath;
+		if (const char* d = std::getenv("POB_MAC_USER_DIR")) {
+			iniBase = d;
+		}
+		s_imguiIniPath = (iniBase / "imgui.ini").string();
+		ImGui::GetIO().IniFilename = s_imguiIniPath.c_str();
+	}
+
 	ImGui_ImplGlfw_InitForOpenGL((GLFWwindow*)sys->video->GetWindowHandle(), true);
-	ImGui_ImplOpenGL3_Init("#version 100");
+	ImGui_ImplOpenGL3_Init(nullptr);
 
 	fonts[F_FIXED] = new r_font_c(this, "Bitstream Vera Sans Mono");
 	fonts[F_VAR] = new r_font_c(this, "Liberation Sans");
@@ -1421,7 +1441,7 @@ void r_renderer_c::GetShaderImageSize(r_shaderHnd_c* hnd, int& width, int& heigh
 	if (hnd)
 	{
 		while (hnd->sh->tex->status < r_tex_c::SIZE_KNOWN) {
-			Sleep(1);
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		}
 		width = hnd->sh->tex->fileWidth;
 		height = hnd->sh->tex->fileHeight;

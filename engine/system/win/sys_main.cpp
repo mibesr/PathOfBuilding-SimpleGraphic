@@ -18,6 +18,7 @@
 #elif __linux__
 #include <unistd.h>
 #include <limits.h>
+#include <spawn.h>
 #elif __APPLE__ && __MACH__
 #include <libproc.h>
 #endif
@@ -25,14 +26,15 @@
 #ifndef _WIN32
 #include <sys/types.h>
 #include <pwd.h>
-#include <uuid/uuid.h>
 #endif
 
 #include <GLFW/glfw3.h>
 #include <filesystem>
 #include <map>
 #include <set>
+#include <sstream>
 #include <thread>
+#include <vector>
 
 #include <fmt/core.h>
 
@@ -215,7 +217,7 @@ bool find_c::FindFirst(std::filesystem::path const&& fileSpec)
 		if (GlobMatch(globPattern, candFilename)) {
 			fileName = candFilename;
 			isDirectory = iter->is_directory();
-			fileSize = iter->file_size();
+			fileSize = isDirectory ? 0 : iter->file_size();
 			auto mod = iter->last_write_time();
 			modified = mod.time_since_epoch().count();
 			return true;
@@ -235,7 +237,7 @@ bool find_c::FindNext()
 		if (GlobMatch(globPattern, candFilename)) {
 			fileName = candFilename;
 			isDirectory = iter->is_directory();
-			fileSize = iter->file_size();
+			fileSize = isDirectory ? 0 : iter->file_size();
 			auto mod = iter->last_write_time();
 			modified = mod.time_since_epoch().count();
 			return true;
@@ -282,6 +284,14 @@ byte sys_main_c::GlfwKeyToKey(int key, int scancode) {
 		{GLFW_KEY_RIGHT_SHIFT, KEY_SHIFT},
 		{GLFW_KEY_LEFT_CONTROL, KEY_CTRL},
 		{GLFW_KEY_RIGHT_CONTROL, KEY_CTRL},
+#ifdef __APPLE__
+		// macOS users expect Cmd (not Ctrl) as the "command modifier" for
+		// copy/paste/cut/select-all/etc. Route the Cmd keys through the same
+		// KEY_CTRL path so PoB's existing IsKeyDown("CTRL") shortcuts work
+		// without any Lua changes.
+		{GLFW_KEY_LEFT_SUPER, KEY_CTRL},
+		{GLFW_KEY_RIGHT_SUPER, KEY_CTRL},
+#endif
 		{GLFW_KEY_LEFT_ALT, KEY_ALT},
 		{GLFW_KEY_RIGHT_ALT, KEY_ALT},
 		{GLFW_KEY_PAUSE, KEY_PAUSE},
@@ -429,8 +439,22 @@ void sys_main_c::SpawnProcess(std::filesystem::path cmdName, const char* argList
 	}
 	FreeWideString(wideArgs);
 #else
-#warning LV: Subprocesses not implemented on this OS.
-	// TODO(LV): Implement subprocesses for other OSes.
+	std::vector<std::string> args;
+	args.push_back(cmdName.string());
+	// Split argList on spaces (simple split, sufficient for PoB's usage)
+	if (argList && argList[0]) {
+		std::istringstream iss(argList);
+		std::string token;
+		while (iss >> token) args.push_back(token);
+	}
+	pid_t pid = fork();
+	if (pid == 0) {
+		std::vector<char*> argv;
+		for (auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+		argv.push_back(nullptr);
+		execvp(argv[0], argv.data());
+		_exit(1);
+	}
 #endif
 }
 
@@ -492,9 +516,12 @@ const char* PlatformOpenURL(const char* url)
 	}
 	return nullptr;
 #else
-#warning LV: URL opening not implemented on this OS.
-	// TODO(LV): Implement URL opening for other OSes.
-	return AllocString("URL opening not implemented on this OS.");
+	std::string cmd = std::string("xdg-open ") + url + " &";
+	int ret = system(cmd.c_str());
+	if (ret != 0) {
+		return AllocString("xdg-open failed to open URL.");
+	}
+	return nullptr;
 #endif
 }
 #else
@@ -587,6 +614,11 @@ std::filesystem::path FindBasePath()
 	GetModuleFileNameW(NULL, basePath.data(), basePath.size());
 	progPath = basePath.data();
 #elif __linux__
+	if (const char* sgBasePath = ::getenv("SG_BASE_PATH")) {
+		progPath = sgBasePath;
+		progPath = weakly_canonical(progPath);
+		return progPath;
+	}
 	char basePath[PATH_MAX];
 	ssize_t len = ::readlink("/proc/self/exe", basePath, sizeof(basePath));
 	if (len == -1 || len == sizeof(basePath))
@@ -594,6 +626,11 @@ std::filesystem::path FindBasePath()
 	basePath[len] = '\0';
 	progPath = basePath;
 #elif __APPLE__ && __MACH__
+	if (const char* sgBasePath = ::getenv("SG_BASE_PATH")) {
+		progPath = sgBasePath;
+		progPath = weakly_canonical(progPath);
+		return progPath;
+	}
 	pid_t pid = getpid();
 	char basePath[PROC_PIDPATHINFO_MAXSIZE]{};
 	proc_pidpath(pid, basePath, sizeof(basePath));
@@ -617,6 +654,15 @@ std::tuple<std::optional<std::filesystem::path>, std::optional<std::string>> Fin
 	CoTaskMemFree(osPath);
 	std::filesystem::path path(pathStr);
 	return { weakly_canonical(path), {} };
+#elif __APPLE__ && __MACH__
+	// macOS convention: ~/Library/Application Support is where apps store
+	// per-user data. PoB will create a "Path of Building" subdirectory there.
+	if (char const* home_path = getenv("HOME")) {
+		return { std::filesystem::path(home_path) / "Library/Application Support", {} };
+	}
+	uid_t uid = getuid();
+	struct passwd *pw = getpwuid(uid);
+	return { std::filesystem::path(pw->pw_dir) / "Library/Application Support", {} };
 #else
 	if (char const* data_home_path = getenv("XDG_DATA_HOME")) {
 		return { data_home_path, {} };
@@ -734,7 +780,7 @@ bool sys_main_c::Run(int argc, char** argv)
 	}
 #else
 	catch (std::exception& e) {
-		Error("Exception: ", e.what());
+		Error("Exception: %s", e.what());
 	}
 #endif
 

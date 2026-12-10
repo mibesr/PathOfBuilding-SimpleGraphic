@@ -4,7 +4,9 @@
 // Module: Render Texture
 //
 
+#include <algorithm>
 #include <mutex>
+#include <thread>
 #include <vector>
 #include <atomic>
 #include "r_local.h"
@@ -492,11 +494,13 @@ static gli::texture2d_array TranscodeTexture(gli::texture2d_array src, gli::form
 	for (size_t layer = 0; layer < outLayers; ++layer) {
 		for (size_t dstLevel = 0; dstLevel < outLevels; ++dstLevel) {
 			auto* dstData = (uint8_t*)dst.data(layer, 0, dstLevel);
+			auto* dstDataStart = dstData;
 			const auto dstExtent = dst.extent(dstLevel);
 			const auto dstRowStride = dstExtent.x * 4;
 
 			const size_t srcLevel = dstLevel + firstLevel;
 			const auto* srcData = (const uint8_t*)src.data(layer, 0, srcLevel);
+			const auto* srcDataStart = srcData;
 
 			const auto srcBlockSize = gli::block_extent(srcFormat);
 			const auto srcBlocksPerRow = (dstExtent.y + srcBlockSize.y - 1) / srcBlockSize.y; // round up partial blocks
@@ -504,7 +508,7 @@ static gli::texture2d_array TranscodeTexture(gli::texture2d_array src, gli::form
 
 			for (size_t blockRow = 0; blockRow < srcBlocksPerRow; ++blockRow) {
 				const size_t rowBase = blockRow * srcBlockSize.y;
-				const size_t rowsLeft = (std::min)(4ull, dstExtent.y - rowBase);
+				const size_t rowsLeft = (std::min)(size_t{4}, dstExtent.y - rowBase);
 
 				for (size_t blockCol = 0; blockCol < srcBlocksPerColumn; ++blockCol) {
 					// Read source 4x4 texel block, no branching needed.
@@ -524,7 +528,7 @@ static gli::texture2d_array TranscodeTexture(gli::texture2d_array src, gli::form
 
 						// Here we work off that dstData points at the top left pixel of the block row in the destination.
 						const size_t colBase = blockCol * srcBlockSize.x;
-						const size_t colsLeft = (std::min)(4ull, dstExtent.x - colBase);
+						const size_t colsLeft = (std::min)(size_t{4}, dstExtent.x - colBase);
 						const size_t colBytesLeft = colsLeft * 4;
 						for (size_t innerRow = 0; innerRow < rowsLeft; ++innerRow) {
 							auto* dstPtr = dstData + dstRowStride * innerRow + colBase * 4;
@@ -540,10 +544,10 @@ static gli::texture2d_array TranscodeTexture(gli::texture2d_array src, gli::form
 					dstData += dstRowStride * rowsLeft;
 			}
 
-			const auto* srcEnd = srcData + src.size(srcLevel);
-			const auto* dstEnd = dstData + dst.size(dstLevel);
-			assert(srcData == srcEnd);
-			assert(dstData == dstEnd);
+			assert(srcData == srcDataStart + src.size(srcLevel));
+			assert(dstData == dstDataStart + dst.size(dstLevel));
+			(void)srcDataStart;
+			(void)dstDataStart;
 		}
 	}
 
