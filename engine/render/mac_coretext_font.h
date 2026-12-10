@@ -2,8 +2,6 @@
 
 #ifdef __APPLE__
 
-#include "r_local.h"
-
 #include <ApplicationServices/ApplicationServices.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <cmath>
