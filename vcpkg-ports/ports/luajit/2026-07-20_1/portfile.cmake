@@ -2,17 +2,20 @@ set(extra_patches "")
 if (VCPKG_TARGET_IS_OSX)
 	list(APPEND extra_patches 005-do-not-pass-ld-e-macosx.patch)
 endif()
+if (VCPKG_TARGET_IS_WINDOWS)
+	list(APPEND extra_patches msvcbuild.patch)
+endif()
 
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO LuaJIT/LuaJIT
-    REF 2460b3ff93a1c955de3d62cfc825de7d68dc272e  #2026-07-20
+    REF 2460b3ff93a1c955de3d62cfc825de7d68dc272e  #2026-07-20 v2.1 head: v3.0 syntax extensions backport (a2ce8114, compound assignment — required by PoB >= 2.67) on top of the mcode-trampoline fix (LuaJIT/LuaJIT#285). Matches upstream SimpleGraphic's 2026-07-20_1 port.
     SHA512 f7b35a4690b5bfc847dc9f94288cc7c51b7a3bd84a793b5841889ecc7dc2d60b67b3b9f31f3e713a0c8867a719c27b129289f6d90d64dccf54595e270c6c2977
     HEAD_REF v2.1
     PATCHES
-        msvcbuild.patch
         003-do-not-set-macosx-deployment-target.patch
         pob-wide-crt.patch
+        006-fix-getenvcopy-linux.patch
         ${extra_patches}
 )
 
@@ -62,6 +65,10 @@ else()
         set(strip_options " -x")
     elseif(VCPKG_TARGET_IS_LINUX)
         vcpkg_list(APPEND make_options "TARGET_SYS=Linux")
+        # Enable GC64 mode so LuaJIT works when statically linked into a dlopen'd shared library.
+        # Without GC64, LuaJIT requires all GC memory within 4GB of its code, which fails at
+        # high virtual addresses common when a .so is loaded via dlopen.
+        vcpkg_list(APPEND make_options "XCFLAGS=-DLUAJIT_ENABLE_GC64")
     elseif(VCPKG_TARGET_IS_WINDOWS)
         vcpkg_list(APPEND make_options "TARGET_SYS=Windows")
         set(strip_options " --strip-unneeded")
@@ -76,6 +83,7 @@ else()
     endif()
 
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/configure" DESTINATION "${SOURCE_PATH}")
+    file(CHMOD "${SOURCE_PATH}/configure" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
     vcpkg_configure_make(SOURCE_PATH "${SOURCE_PATH}"
         COPY_SOURCE
         OPTIONS
@@ -91,6 +99,26 @@ else()
             "TARGET_AR=${VCPKG_DETECTED_CMAKE_AR} rcus"
             "TARGET_STRIP=${VCPKG_DETECTED_CMAKE_STRIP}${strip_options}"
     )
+
+    # The install step creates a circular symlink bin/luajit -> luajit because
+    # INSTALL_TNAME and INSTALL_TSYMNAME are both "luajit". Fix it by replacing
+    # the broken symlink with the real binary from the build tree.
+    foreach(BUILDTYPE "release" "debug")
+        if(BUILDTYPE STREQUAL "release")
+            set(BUILD_SUBDIR "${TARGET_TRIPLET}-rel")
+            set(DEST_DIR "${CURRENT_PACKAGES_DIR}/bin")
+        else()
+            set(BUILD_SUBDIR "${TARGET_TRIPLET}-dbg")
+            set(DEST_DIR "${CURRENT_PACKAGES_DIR}/debug/bin")
+        endif()
+        set(REAL_BIN "${CURRENT_BUILDTREES_DIR}/${BUILD_SUBDIR}/src/luajit")
+        set(DEST_BIN "${DEST_DIR}/luajit")
+        if(EXISTS "${REAL_BIN}")
+            file(REMOVE "${DEST_BIN}")
+            file(COPY "${REAL_BIN}" DESTINATION "${DEST_DIR}")
+            file(CHMOD "${DEST_BIN}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+        endif()
+    endforeach()
 endif()
 
 file(REMOVE_RECURSE
