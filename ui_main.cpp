@@ -7,6 +7,7 @@
 #include "ui_local.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <system_error>
 
@@ -566,6 +567,41 @@ void ui_main_c::KeyEvent(int key, int type)
 	} 
 }
 
+// Encode a Unicode scalar value as UTF-8 into out[0..4]; returns byte count (1..4).
+// Used so OnChar receives real CJK/Hangul text instead of NameForKey()'s "?".
+static size_t EncodeCodepointUTF8(uint32_t cp, char out[5])
+{
+	if (cp <= 0x7Fu) {
+		out[0] = static_cast<char>(cp);
+		return 1;
+	}
+	if (cp <= 0x7FFu) {
+		out[0] = static_cast<char>(0xC0u | (cp >> 6));
+		out[1] = static_cast<char>(0x80u | (cp & 0x3Fu));
+		return 2;
+	}
+	if (cp <= 0xFFFFu) {
+		// Reject UTF-16 surrogates; treat as replacement.
+		if (cp >= 0xD800u && cp <= 0xDFFFu) {
+			out[0] = '?';
+			return 1;
+		}
+		out[0] = static_cast<char>(0xE0u | (cp >> 12));
+		out[1] = static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+		out[2] = static_cast<char>(0x80u | (cp & 0x3Fu));
+		return 3;
+	}
+	if (cp <= 0x10FFFFu) {
+		out[0] = static_cast<char>(0xF0u | (cp >> 18));
+		out[1] = static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu));
+		out[2] = static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu));
+		out[3] = static_cast<char>(0x80u | (cp & 0x3Fu));
+		return 4;
+	}
+	out[0] = '?';
+	return 1;
+}
+
 void ui_main_c::CallKeyHandler(const char* hname, int key, bool dblclk)
 {
 	if ( !L ) return;
@@ -573,7 +609,14 @@ void ui_main_c::CallKeyHandler(const char* hname, int key, bool dblclk)
 	if (extraArgs < 0) {
 		return;
 	}
-	if (key < 128) {
+	// OnChar: key is a Unicode codepoint from glfwSetCharCallback (or ASCII from
+	// the key callback). Encode as UTF-8 so Lua receives real multibyte text.
+	// OnKeyDown/OnKeyUp: key is a KEY_* constant or ASCII; keep NameForKey map.
+	if (hname && std::strcmp(hname, "OnChar") == 0) {
+		char utf8[5]{};
+		size_t n = EncodeCodepointUTF8(static_cast<uint32_t>(key), utf8);
+		lua_pushlstring(L, utf8, n);
+	} else if (key < 128) {
 		lua_pushfstring(L, "%c", key);
 	} else {
 		lua_pushstring(L, NameForKey(key));
