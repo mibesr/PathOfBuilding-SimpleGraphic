@@ -78,6 +78,7 @@ set(SIMPLEGRAPHIC_SOURCES
     "engine/core/core_video.h"
     "engine/render/r_font.cpp"
     "engine/render/r_font.h"
+    "engine/render/sys_glyph_cache.h"
     "engine/render/r_main.cpp"
     "engine/render/r_main.h"
     "engine/render/r_texture.cpp"
@@ -222,6 +223,8 @@ target_include_directories(SimpleGraphic
 )
 
 if (CMAKE_SYSTEM_NAME MATCHES "Linux")
+    find_package(Freetype REQUIRED)
+    pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
     target_link_options(SimpleGraphic
         PRIVATE
         "-export-dynamic"
@@ -229,6 +232,11 @@ if (CMAKE_SYSTEM_NAME MATCHES "Linux")
     target_compile_options(SimpleGraphic
         PRIVATE
         "-Wno-template-body"
+    )
+    target_link_libraries(SimpleGraphic
+        PRIVATE
+        Freetype::Freetype
+        PkgConfig::FONTCONFIG
     )
 endif ()
 

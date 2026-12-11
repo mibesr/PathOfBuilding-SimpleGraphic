@@ -5,9 +5,7 @@
 //
 
 #include "r_local.h"
-#ifdef __APPLE__
-#include "mac_coretext_font.h"
-#endif
+#include "sys_glyph_cache.h"
 
 #include <algorithm>
 #include <fmt/format.h>
@@ -162,14 +160,12 @@ int r_font_c::StringWidthInternal(f_fontHeight_s* fh, std::u32string_view str, i
 			idx += escLen;
 		}
 		else if (ch >= (unsigned)fh->numGlyph) {
-#ifdef __APPLE__
-			if (auto* mg = MacCoreTextGlyphCache::Instance().GetGlyph(renderer, height, ch)) {
+			if (auto* mg = SystemGlyphCache::Instance().GetGlyph(renderer, height, ch)) {
 				width += mg->advance;
 				width = std::ceil(width);
 				++idx;
 				continue;
 			}
-#endif
 			auto tofu = BuildTofuString(ch);
 			for (auto cp : tofu) {
 				width += measureCodepoint(tofuFont.fh, cp);
@@ -234,8 +230,7 @@ size_t r_font_c::StringCursorInternal(f_fontHeight_s* fh, std::u32string_view st
 			I += escLen;
 		}
 		else if (*I >= (unsigned)fh->numGlyph) {
-#ifdef __APPLE__
-			if (auto* mg = MacCoreTextGlyphCache::Instance().GetGlyph(renderer, height, *I)) {
+			if (auto* mg = SystemGlyphCache::Instance().GetGlyph(renderer, height, *I)) {
 				x += mg->advance;
 				x = std::ceil(x);
 				if (curX <= x) {
@@ -244,7 +239,6 @@ size_t r_font_c::StringCursorInternal(f_fontHeight_s* fh, std::u32string_view st
 				++I;
 				continue;
 			}
-#endif
 			auto tofu = BuildTofuString(*I);
 			for (auto cp : tofu) {
 				x += measureCodepoint(tofuFont.fh, cp);
@@ -426,8 +420,7 @@ void r_font_c::DrawTextLine(scp_t pos, int align, int height, col4_t col, std::u
 		// Draw unprintable characters as tofu placeholders
 		auto ch = tail[0];
 		if (ch >= (unsigned)fh->numGlyph) {
-#ifdef __APPLE__
-			if (auto* mg = MacCoreTextGlyphCache::Instance().GetGlyph(renderer, height, ch)) {
+			if (auto* mg = SystemGlyphCache::Instance().GetGlyph(renderer, height, ch)) {
 				if (curTex != mg->tex) {
 					curTex = mg->tex;
 					renderer->curLayer->Bind(mg->tex);
@@ -445,7 +438,6 @@ void r_font_c::DrawTextLine(scp_t pos, int align, int height, col4_t col, std::u
 				tail = tail.substr(1);
 				continue;
 			}
-#endif
 			auto tofu = BuildTofuString(ch);
 			for (auto ch : tofu) {
 				drawCodepoint(tofuFont.fh, tofuFont.fh->height, 1.0f, tofuFont.yPad, ch);
