@@ -110,6 +110,7 @@ add_library(SimpleGraphic SHARED
 )
 
 cmrc_add_resource_library(SimpleGraphic-Assets ALIAS SimpleGraphic::Assets NAMESPACE SimpleGraphic)
+set_target_properties(SimpleGraphic-Assets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 cmrc_add_resources(SimpleGraphic-Assets
     "assets/gles/display_render_target.frag"
