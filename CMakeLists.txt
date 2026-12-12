@@ -87,6 +87,7 @@ set(SIMPLEGRAPHIC_SOURCES
     "engine/system/win/sys_main.cpp"
     "engine/system/win/sys_opengl.cpp"
     "engine/system/win/sys_video.cpp"
+    $<$<PLATFORM_ID:Darwin>:engine/system/win/sys_ime_mac.mm>
     "engine/system/sys_console.h"
     "engine/system/sys_main.h"
     "engine/system/sys_opengl.h"

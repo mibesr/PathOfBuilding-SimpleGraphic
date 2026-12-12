@@ -2104,6 +2104,13 @@ static int l_TakeScreenshot(lua_State* L)
 	return 0;
 }
 
+static int l_SetImeCursorRect(lua_State* L)
+{
+	ui_main_c* ui = GetUIPtr(L);
+	ui->sys->video->SetImeCursorRect((int)luaL_optnumber(L, 1, 0), (int)luaL_optnumber(L, 2, 0), (int)luaL_optnumber(L, 3, 1), (int)luaL_optnumber(L, 4, 20));
+	return 0;
+}
+
 static int l_SetForeground(lua_State* L)
 {
 	ui_main_c* ui = GetUIPtr(L);
@@ -2290,6 +2297,7 @@ int ui_main_c::InitAPI(lua_State* L)
 	ADDFUNC(Restart);
 	ADDFUNC(Exit);
 	ADDFUNC(SetForeground);
+	ADDFUNC(SetImeCursorRect);
 	lua_getglobal(L, "os");
 	lua_pushcfunction(L, l_Exit);
 	lua_setfield(L, -2, "exit");

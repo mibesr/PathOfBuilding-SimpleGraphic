@@ -30,6 +30,7 @@ public:
 	int		Apply(sys_vidSet_s* set);
 
 	void	SetForeground();
+	void SetImeCursorRect(int x, int y, int w, int h);
 	bool	IsActive();
 	void	FramebufferSizeChanged(int width, int height);
 	void	SizeChanged(int width, int height, bool max);
@@ -656,6 +657,47 @@ int sys_video_c::Apply(sys_vidSet_s* set)
 
 	initialised = true;
 	return 0;
+}
+
+
+#ifdef __APPLE__
+extern "C" void PobMacSetImeCursorRect(GLFWwindow* wnd, int x, int y, int w, int h);
+#endif
+#ifdef _WIN32
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#include <imm.h>
+#endif
+
+void sys_video_c::SetImeCursorRect(int x, int y, int w, int h)
+{
+#ifdef __APPLE__
+	PobMacSetImeCursorRect(wnd, x, y, w, h);
+#elif defined(_WIN32)
+	if (!wnd) return;
+	HWND hwnd = glfwGetWin32Window(wnd);
+	if (!hwnd) return;
+	typedef HIMC (WINAPI *PFN_ImmGetContext)(HWND);
+	typedef BOOL (WINAPI *PFN_ImmSetCompositionWindow)(HIMC, LPCOMPOSITIONFORM);
+	typedef BOOL (WINAPI *PFN_ImmReleaseContext)(HWND, HIMC);
+	static HMODULE hImm = LoadLibraryA("imm32.dll");
+	static auto pGetCtx = hImm ? (PFN_ImmGetContext)GetProcAddress(hImm, "ImmGetContext") : nullptr;
+	static auto pSetComp = hImm ? (PFN_ImmSetCompositionWindow)GetProcAddress(hImm, "ImmSetCompositionWindow") : nullptr;
+	static auto pRelCtx = hImm ? (PFN_ImmReleaseContext)GetProcAddress(hImm, "ImmReleaseContext") : nullptr;
+	if (pGetCtx && pSetComp && pRelCtx) {
+		HIMC himc = pGetCtx(hwnd);
+		if (himc) {
+			COMPOSITIONFORM cf = {};
+			cf.dwStyle = CFS_POINT;
+			cf.ptCurrentPos.x = x;
+			cf.ptCurrentPos.y = y + h;
+			pSetComp(himc, &cf);
+			pRelCtx(hwnd, himc);
+		}
+	}
+#else
+	(void)x; (void)y; (void)w; (void)h;
+#endif
 }
 
 void sys_video_c::SetForeground()

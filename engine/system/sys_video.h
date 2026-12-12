@@ -47,7 +47,8 @@ public:
 
 	virtual	int		Apply(sys_vidSet_s* set) = 0;	// Apply settings
 
-	virtual void	SetForeground() = 0; // Activate the window if shown
+	virtual void	SetForeground() = 0;
+	virtual void SetImeCursorRect(int x, int y, int w, int h) = 0; // Activate the window if shown
 	virtual bool	IsActive() = 0; // Get activated status
 	virtual void	FramebufferSizeChanged(int width, int height) = 0; // Respond to framebuffer size change
 	virtual void	SizeChanged(int width, int height, bool max) = 0; // Respond to window size change
